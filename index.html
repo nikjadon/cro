@@ -1,0 +1,564 @@
+const {
+  Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+  Header, Footer, AlignmentType, HeadingLevel, BorderStyle, WidthType,
+  ShadingType, VerticalAlign, PageBreak, LevelFormat,
+  TabStopType, TabStopPosition
+} = require('docx');
+const fs = require('fs');
+
+const BRAND_BLUE = "1F4E79";
+const ACCENT_BLUE = "2E75B6";
+const LIGHT_BLUE = "D6E4F0";
+const HEADER_BG = "1F4E79";
+const LIGHT_GRAY = "F2F2F2";
+const WHITE = "FFFFFF";
+const DARK_TEXT = "1A1A1A";
+const MID_GRAY = "595959";
+
+const border = { style: BorderStyle.SINGLE, size: 1, color: "CCCCCC" };
+const borders = { top: border, bottom: border, left: border, right: border };
+
+function hCell(text, width) {
+  return new TableCell({
+    borders,
+    width: { size: width, type: WidthType.DXA },
+    shading: { fill: HEADER_BG, type: ShadingType.CLEAR },
+    margins: { top: 80, bottom: 80, left: 120, right: 120 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [new TextRun({ text, bold: true, color: WHITE, size: 20, font: "Arial" })]
+    })]
+  });
+}
+
+function cell(text, width, center = false, shading = WHITE, bold = false) {
+  return new TableCell({
+    borders,
+    width: { size: width, type: WidthType.DXA },
+    shading: { fill: shading, type: ShadingType.CLEAR },
+    margins: { top: 80, bottom: 80, left: 120, right: 120 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({
+      alignment: center ? AlignmentType.CENTER : AlignmentType.LEFT,
+      children: [new TextRun({ text, size: 18, font: "Arial", bold, color: DARK_TEXT })]
+    })]
+  });
+}
+
+function accentCell(text, width) {
+  return new TableCell({
+    borders,
+    width: { size: width, type: WidthType.DXA },
+    shading: { fill: LIGHT_BLUE, type: ShadingType.CLEAR },
+    margins: { top: 80, bottom: 80, left: 120, right: 120 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({
+      alignment: AlignmentType.LEFT,
+      children: [new TextRun({ text, size: 18, font: "Arial", bold: true, color: BRAND_BLUE })]
+    })]
+  });
+}
+
+function h1(text) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_1,
+    spacing: { before: 320, after: 160 },
+    border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: ACCENT_BLUE, space: 1 } },
+    children: [new TextRun({ text, bold: true, size: 32, color: BRAND_BLUE, font: "Arial" })]
+  });
+}
+
+function h3(text) {
+  return new Paragraph({
+    spacing: { before: 180, after: 80 },
+    children: [new TextRun({ text, bold: true, size: 22, color: BRAND_BLUE, font: "Arial" })]
+  });
+}
+
+function para(text, spacing) {
+  return new Paragraph({
+    spacing: spacing || { before: 60, after: 100 },
+    children: [new TextRun({ text, size: 20, font: "Arial", color: DARK_TEXT })]
+  });
+}
+
+function bullet(text) {
+  return new Paragraph({
+    numbering: { reference: "bullets", level: 0 },
+    spacing: { before: 40, after: 40 },
+    children: [new TextRun({ text, size: 19, font: "Arial", color: DARK_TEXT })]
+  });
+}
+
+function spacer(pts) {
+  return new Paragraph({ spacing: { before: pts || 120, after: 0 }, children: [new TextRun("")] });
+}
+
+function pageBreak() {
+  return new Paragraph({ children: [new PageBreak()] });
+}
+
+function stageHeader(stageNum, title, dept, tat) {
+  return new Paragraph({
+    spacing: { before: 200, after: 60 },
+    shading: { fill: LIGHT_BLUE, type: ShadingType.CLEAR },
+    border: { left: { style: BorderStyle.SINGLE, size: 18, color: ACCENT_BLUE } },
+    indent: { left: 180 },
+    children: [
+      new TextRun({ text: "Stage " + stageNum + ": ", bold: true, size: 22, font: "Arial", color: BRAND_BLUE }),
+      new TextRun({ text: title, bold: true, size: 22, font: "Arial", color: BRAND_BLUE }),
+      new TextRun({ text: "   |   Dept: " + dept + "   |   TAT: " + tat, size: 19, font: "Arial", color: MID_GRAY }),
+    ]
+  });
+}
+
+function closing(text) {
+  return new Paragraph({
+    spacing: { before: 80, after: 100 },
+    children: [new TextRun({ text, size: 19, font: "Arial", italic: true, color: MID_GRAY })]
+  });
+}
+
+// TAT Table columns: Stage | Activity | Department | TAT | Cumulative
+const TC = [400, 2400, 2600, 1000, 960];
+function tatRow(stage, activity, dept, tat, cumulative, bg) {
+  const sh = bg || WHITE;
+  return new TableRow({
+    children: [
+      cell(stage, TC[0], true, sh),
+      cell(activity, TC[1], false, sh),
+      cell(dept, TC[2], false, sh),
+      cell(tat, TC[3], true, sh),
+      cell(cumulative, TC[4], true, sh),
+    ]
+  });
+}
+
+const tatTable = new Table({
+  width: { size: 9360, type: WidthType.DXA },
+  columnWidths: TC,
+  rows: [
+    new TableRow({ tableHeader: true, children: TC.map((w, i) => hCell(["Stage","Activity","Responsible Department","TAT","Cumulative Day"][i], w)) }),
+    tatRow("1","Bill of Material (BOM) Preparation","Engineering / Design","4 Days","Day 4"),
+    tatRow("2","Loan Application Submission","Finance / CRO","5 Days*","Day 5*",LIGHT_GRAY),
+    tatRow("3","Structure Cutting / Fabrication","Production","4 Days","Day 8"),
+    tatRow("4","Structure Dispatch to Site","Dispatch Team","5 Days","Day 13",LIGHT_GRAY),
+    tatRow("5","Structure Installation at Site","Site / Installation Team","2 Days","Day 15"),
+    tatRow("6","65% Payment Collection","Accounts / CRO","4 Days","Day 19",LIGHT_GRAY),
+    tatRow("7","Solar Panels & Inverter Dispatch","Dispatch Team","3 Days","Day 22"),
+    tatRow("8","Panel & Inverter Installation","Installation Team","2 Days","Day 24",LIGHT_GRAY),
+    tatRow("9","Final 5% Payment Collection","Accounts / CRO","2 Days","Day 26"),
+    tatRow("10","Net Meter Application to DISCOM","Documentation Team","2 Days","Day 28",LIGHT_GRAY),
+    tatRow("11","Electrical Wiring & Termination","Electrical Team","6 Days","Day 30"),
+    tatRow("12","Net Meter Installation by DISCOM","Company + DISCOM","7 Days","Day 37",LIGHT_GRAY),
+    tatRow("13","Plant Commissioning & App Access","Service Team","2 Days","Day 39"),
+    tatRow("14","Subsidy Application","Documentation Team","3 Days","Day 42",LIGHT_GRAY),
+    tatRow("15","Invoice & Warranty Handover","CRO / Accounts","2 Days","Day 44"),
+  ]
+});
+
+const DC = [2000, 4000, 3360];
+const deptTable = new Table({
+  width: { size: 9360, type: WidthType.DXA },
+  columnWidths: DC,
+  rows: [
+    new TableRow({ tableHeader: true, children: DC.map((w,i) => hCell(["Department","Primary Responsibility","Key Deliverable"][i], w)) }),
+    new TableRow({ children: [cell("Sales",DC[0],false,LIGHT_GRAY), cell("Order booking, advance payment collection, document handover to CRO",DC[1],false,LIGHT_GRAY), cell("Customer file handed to CRO and Operations",DC[2],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [cell("CRO",DC[0]), cell("Customer coordination, payment follow-up, milestone tracking",DC[1]), cell("Timely communication and payment confirmations",DC[2])] }),
+    new TableRow({ children: [cell("Engineering / Design",DC[0],false,LIGHT_GRAY), cell("Plant design, BOM preparation and approval",DC[1],false,LIGHT_GRAY), cell("Approved BOM within 4 days of file receipt",DC[2],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [cell("Finance",DC[0]), cell("Loan document preparation and submission to bank/NBFC",DC[1]), cell("Loan application filed within 5 days",DC[2])] }),
+    new TableRow({ children: [cell("Production",DC[0],false,LIGHT_GRAY), cell("Structure fabrication and cutting as per approved BOM",DC[1],false,LIGHT_GRAY), cell("Quality-checked structure ready for dispatch within 4 days",DC[2],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [cell("Dispatch Team",DC[0]), cell("Packing and dispatching structure, panels, and inverter",DC[1]), cell("On-time delivery with signed delivery challan",DC[2])] }),
+    new TableRow({ children: [cell("Installation Team",DC[0],false,LIGHT_GRAY), cell("Mechanical installation of structure, panels, and inverter",DC[1],false,LIGHT_GRAY), cell("Complete and photographed mechanical installation",DC[2],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [cell("Electrical Team",DC[0]), cell("AC/DC wiring, earthing, and commissioning",DC[1]), cell("Safe, tested, and certified electrical installation",DC[2])] }),
+    new TableRow({ children: [cell("Documentation Team",DC[0],false,LIGHT_GRAY), cell("Net metering application and government subsidy portal submission",DC[1],false,LIGHT_GRAY), cell("DISCOM application reference + subsidy number",DC[2],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [cell("Accounts",DC[0]), cell("Invoice generation, warranty issuance, handover documentation",DC[1]), cell("Signed handover kit delivered to customer",DC[2])] }),
+  ]
+});
+
+const EC = [1200, 2600, 3160, 2400];
+const escalTable = new Table({
+  width: { size: 9360, type: WidthType.DXA },
+  columnWidths: EC,
+  rows: [
+    new TableRow({ tableHeader: true, children: EC.map((w,i) => hCell(["Level","Trigger","Action Required","Escalate To"][i], w)) }),
+    new TableRow({ children: [accentCell("Level 1",EC[0]), cell("TAT exceeded by 1-2 days",EC[1],false,LIGHT_GRAY), cell("Log delay reason; notify CRO immediately",EC[2],false,LIGHT_GRAY), cell("CRO + Operations Head",EC[3],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [accentCell("Level 2",EC[0]), cell("TAT exceeded by 3-5 days",EC[1]), cell("Submit recovery plan; share revised ETA with customer within 24 hrs",EC[2]), cell("Operations Head",EC[3])] }),
+    new TableRow({ children: [accentCell("Level 3",EC[0]), cell("Delay > 5 days or payment withheld",EC[1],false,LIGHT_GRAY), cell("Mandatory management call; customer escalation within 24 hrs",EC[2],false,LIGHT_GRAY), cell("Management Team",EC[3],false,LIGHT_GRAY)] }),
+  ]
+});
+
+const SC = [2200, 3760, 3400];
+const condTable = new Table({
+  width: { size: 9360, type: WidthType.DXA },
+  columnWidths: SC,
+  rows: [
+    new TableRow({ tableHeader: true, children: SC.map((w,i) => hCell(["Condition","Possible Cause","Impact on TAT"][i], w)) }),
+    new TableRow({ children: [accentCell("Loan Delay",SC[0]), cell("CIBIL issues, incomplete documents, bank rejection, guarantor required",SC[1],false,LIGHT_GRAY), cell("Project on hold until loan is approved; no dispatch possible",SC[2],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [accentCell("Payment Delay",SC[0]), cell("Customer financial difficulty or billing dispute",SC[1]), cell("Dispatch withheld; direct extension of overall timeline",SC[2])] }),
+    new TableRow({ children: [accentCell("DISCOM / Net Meter Delay",SC[0]), cell("DISCOM processing backlog (outside company control)",SC[1],false,LIGHT_GRAY), cell("Net metering may extend up to 25 days from application",SC[2],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [accentCell("Document Delay by Customer",SC[0]), cell("Missing KYC: Aadhaar, PAN, electricity bill, property documents",SC[1]), cell("BOM preparation and loan processing cannot begin",SC[2])] }),
+  ]
+});
+
+const FD = [3120, 6240];
+const finalTable = new Table({
+  width: { size: 9360, type: WidthType.DXA },
+  columnWidths: FD,
+  rows: [
+    new TableRow({ tableHeader: true, children: FD.map((w,i) => hCell(["Deliverable","Details / Notes"][i], w)) }),
+    new TableRow({ children: [cell("Tax Invoice",FD[0],false,LIGHT_GRAY,true), cell("GST-compliant invoice with complete system specifications and HSN codes",FD[1],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [cell("Warranty Cards",FD[0],false,WHITE,true), cell("Separate cards for panels (25 yr), inverter (5 yr), and structure (10 yr)",FD[1])] }),
+    new TableRow({ children: [cell("Installation Completion Report",FD[0],false,LIGHT_GRAY,true), cell("Signed report confirming all mechanical and electrical stages are complete",FD[1],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [cell("Monitoring App Access",FD[0],false,WHITE,true), cell("Login credentials and setup guide for live solar plant monitoring",FD[1])] }),
+    new TableRow({ children: [cell("Subsidy Application Reference",FD[0],false,LIGHT_GRAY,true), cell("Government portal application number and submission proof",FD[1],false,LIGHT_GRAY)] }),
+    new TableRow({ children: [cell("Handover Certificate",FD[0],false,WHITE,true), cell("Signed customer acknowledgment confirming project completion",FD[1])] }),
+  ]
+});
+
+const approvalTable = new Table({
+  width: { size: 9360, type: WidthType.DXA },
+  columnWidths: [4680, 4680],
+  rows: [
+    new TableRow({ children: [hCell("Prepared By", 4680), hCell("Approved By", 4680)] }),
+    new TableRow({ children: [cell("Divy Power Private Limited — Operations Team", 4680, false, LIGHT_GRAY), cell("Management Team — Divy Power Private Limited", 4680, false, LIGHT_GRAY)] }),
+    new TableRow({ children: [cell("Version: 1.0", 4680), cell("Status: Active & Mandatory", 4680, false, WHITE, true)] }),
+  ]
+});
+
+const doc = new Document({
+  numbering: {
+    config: [{
+      reference: "bullets",
+      levels: [{ level: 0, format: LevelFormat.BULLET, text: "\u2022", alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720, hanging: 360 } } } }]
+    }]
+  },
+  styles: {
+    default: { document: { run: { font: "Arial", size: 20, color: DARK_TEXT } } },
+    paragraphStyles: [
+      { id: "Heading1", name: "Heading 1", basedOn: "Normal", next: "Normal", quickFormat: true,
+        run: { size: 32, bold: true, font: "Arial", color: BRAND_BLUE },
+        paragraph: { spacing: { before: 320, after: 160 }, outlineLevel: 0 } },
+      { id: "Heading2", name: "Heading 2", basedOn: "Normal", next: "Normal", quickFormat: true,
+        run: { size: 26, bold: true, font: "Arial", color: ACCENT_BLUE },
+        paragraph: { spacing: { before: 240, after: 100 }, outlineLevel: 1 } },
+    ]
+  },
+  sections: [{
+    properties: {
+      page: { size: { width: 12240, height: 15840 }, margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 } }
+    },
+    headers: {
+      default: new Header({ children: [
+        new Paragraph({
+          spacing: { before: 0, after: 80 },
+          border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: ACCENT_BLUE, space: 1 } },
+          children: [
+            new TextRun({ text: "DIVY POWER PRIVATE LIMITED", bold: true, size: 20, font: "Arial", color: BRAND_BLUE }),
+            new TextRun({ text: "   |   Service Workflow & TAT Standard Operating Procedure", size: 18, font: "Arial", color: MID_GRAY }),
+          ]
+        })
+      ]})
+    },
+    footers: {
+      default: new Footer({ children: [
+        new Paragraph({
+          spacing: { before: 80, after: 0 },
+          border: { top: { style: BorderStyle.SINGLE, size: 4, color: "CCCCCC", space: 1 } },
+          tabStops: [{ type: TabStopType.RIGHT, position: 9360 }],
+          children: [
+            new TextRun({ text: "CONFIDENTIAL \u2014 For Internal Use Only", size: 16, font: "Arial", color: MID_GRAY }),
+            new TextRun({ text: "\tPage ", size: 16, font: "Arial", color: MID_GRAY }),
+          ]
+        })
+      ]})
+    },
+    children: [
+      // COVER PAGE
+      new Paragraph({ spacing: { before: 1200, after: 120 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: "DIVY POWER PRIVATE LIMITED", bold: true, size: 52, font: "Arial", color: BRAND_BLUE })] }),
+      new Paragraph({ spacing: { before: 0, after: 60 }, alignment: AlignmentType.CENTER, border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: ACCENT_BLUE, space: 4 } }, children: [new TextRun({ text: "Residential Solar Project Execution", size: 28, font: "Arial", color: ACCENT_BLUE })] }),
+      spacer(200),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 80 }, children: [new TextRun({ text: "SERVICE WORKFLOW, TAT &", bold: true, size: 40, font: "Arial", color: DARK_TEXT })] }),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 60 }, children: [new TextRun({ text: "RESPONSIBILITY SOP", bold: true, size: 40, font: "Arial", color: DARK_TEXT })] }),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 60 }, children: [new TextRun({ text: "Standard Operating Procedure \u2014 Version 1.0", size: 22, font: "Arial", color: MID_GRAY, italic: true })] }),
+      spacer(80),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 60 }, children: [new TextRun({ text: "Total Standard Completion Timeline: 44 Calendar Days", bold: true, size: 24, font: "Arial", color: ACCENT_BLUE })] }),
+      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 60 }, children: [new TextRun({ text: "Effective Immediately  |  Mandatory for All Departments", size: 20, font: "Arial", color: MID_GRAY })] }),
+      spacer(200),
+
+      // SECTION 1
+      h1("1. Objective"),
+      para("This Standard Operating Procedure (SOP) defines the complete stage-wise execution process for a residential solar project from order confirmation through final customer handover. It specifies the responsible department, expected Turnaround Time (TAT), step-by-step work scripts, and escalation protocols to ensure every team member understands their role and timeline accountability."),
+      spacer(),
+
+      // SECTION 2
+      h1("2. Stage-wise TAT Summary"),
+      para("All 15 execution stages are listed below with the responsible department and expected timeline. All days are calendar days unless otherwise noted."),
+      spacer(100),
+      tatTable,
+      spacer(80),
+      para("* Loan processing timelines depend on bank approval. They may extend if the application is rejected, documents are incomplete, or a co-applicant / guarantor is required."),
+      spacer(),
+
+      // SECTION 3
+      h1("3. Total Standard Completion Timeline"),
+      new Paragraph({
+        spacing: { before: 100, after: 120 },
+        shading: { fill: LIGHT_BLUE, type: ShadingType.CLEAR },
+        border: { top: { style: BorderStyle.SINGLE, size: 6, color: ACCENT_BLUE }, bottom: { style: BorderStyle.SINGLE, size: 6, color: ACCENT_BLUE }, left: { style: BorderStyle.SINGLE, size: 24, color: BRAND_BLUE }, right: { style: BorderStyle.SINGLE, size: 6, color: ACCENT_BLUE } },
+        indent: { left: 240, right: 240 },
+        alignment: AlignmentType.CENTER,
+        children: [new TextRun({ text: "Standard Completion: 44 Calendar Days", bold: true, size: 32, font: "Arial", color: BRAND_BLUE })]
+      }),
+      spacer(80),
+      h3("This timeline is valid when all of the following conditions are met:"),
+      bullet("Customer provides all required KYC and documentation on time."),
+      bullet("Payments are made as per the agreed milestone schedule."),
+      bullet("Loan application is approved without rejection or re-submission."),
+      bullet("DISCOM processes net metering within its standard 7-day window."),
+      bullet("No force majeure events, site access issues, or material shortages occur."),
+      spacer(),
+
+      pageBreak(),
+
+      // SECTION 4: WORK SCRIPTS
+      h1("4. Detailed Work Scripts \u2014 Department-wise Process Flow"),
+      para("Each stage below includes the responsible department, TAT, process trigger, step-by-step execution script, and stage completion checkpoint."),
+      spacer(80),
+
+      // Stage 1
+      stageHeader(1, "Order Confirmation", "Sales / CRO", "Day 0 (Pre-process)"),
+      para("Trigger: Customer signs the agreement and advance payment is received."),
+      bullet("Sales Executive confirms the order and collects advance payment from the customer."),
+      bullet("Complete customer file (KYC documents, site photos, electricity bill, load details) is compiled."),
+      bullet("File is formally handed over to CRO and Operations Head with a written acknowledgment."),
+      bullet("CRO verifies completeness of all customer documents."),
+      bullet("Operations Head acknowledges file receipt and initiates the BOM stage."),
+      closing("Stage Complete When: CRO acknowledges file receipt and Engineering team is briefed."),
+
+      // Stage 2
+      stageHeader(2, "Bill of Material (BOM) Preparation", "Engineering / Design", "4 Days"),
+      para("Trigger: CRO hands over a complete and verified customer file to the Engineering team."),
+      bullet("Engineering team reviews site survey report and customer load / consumption requirements."),
+      bullet("Plant layout and system size are finalized (kWp, panel count, inverter rating, string configuration)."),
+      bullet("BOM is prepared listing all required materials: panels, inverter, mounting structure, DC/AC cables, accessories."),
+      bullet("BOM is reviewed and approved by the Operations Head."),
+      bullet("Approved BOM is shared with the Production, Procurement, and Dispatch teams."),
+      closing("Stage Complete When: Approved BOM is signed off and circulated to all relevant teams."),
+
+      // Stage 3
+      stageHeader(3, "Loan Application Submission", "Finance / CRO", "5 Days from Order"),
+      para("Trigger: Customer confirms loan financing option; Finance team receives required documents."),
+      bullet("CRO coordinates with the customer to collect loan application documents: ID proof, income proof, bank statement, and electricity bill."),
+      bullet("Finance team prepares the loan file as per the requirements of the assigned bank or NBFC."),
+      bullet("Loan application is submitted to the banking partner; submission date and reference number are recorded."),
+      bullet("CRO tracks the approval status and follows up with the bank every 2 days."),
+      bullet("If the application is rejected: CRO informs the customer, identifies an alternate lender, and re-submits within 2 days."),
+      closing("Stage Complete When: Loan is sanctioned and a formal approval letter is received. Self-funded customers skip this stage."),
+
+      // Stage 4
+      stageHeader(4, "Structure Cutting / Fabrication", "Production Team", "4 Days"),
+      para("Trigger: Approved BOM is received by the Production team."),
+      bullet("Production team reviews the BOM for structure type, dimensions, and material grade (MS / GI)."),
+      bullet("Raw material stock is verified; a procurement request is raised immediately if stock is insufficient."),
+      bullet("Structure is cut, drilled, and fabricated as per the approved design specifications."),
+      bullet("Quality check is performed: dimensions, weld quality, and anti-corrosion coating."),
+      bullet("Completed structure is tagged with the customer / project reference number."),
+      bullet("Production team notifies the Dispatch team upon completion."),
+      closing("Stage Complete When: Structure is quality-checked, tagged, and ready for dispatch."),
+
+      // Stage 5
+      stageHeader(5, "Structure Dispatch to Site", "Dispatch Team", "5 Days"),
+      para("Trigger: Production team confirms structure fabrication is complete and tagged."),
+      bullet("Dispatch team receives the structure and verifies quantity against the BOM and packing list."),
+      bullet("Structure is packed securely with protective material for safe transport."),
+      bullet("Logistics / vehicle is arranged for delivery to the project site."),
+      bullet("Dispatch details (vehicle number, driver contact, estimated arrival time) are shared with the site team and CRO."),
+      bullet("Delivery challan / lorry receipt is generated and filed for records."),
+      bullet("Dispatch team confirms delivery receipt with the site team upon arrival."),
+      closing("Stage Complete When: Structure is delivered at the project site and site team acknowledges receipt in writing."),
+
+      // Stage 6
+      stageHeader(6, "Structure Installation at Site", "Site / Installation Team", "2 Days"),
+      para("Trigger: Structure material is received and verified at the project site."),
+      bullet("Site team inspects delivered structure against the packing list; discrepancies are reported immediately."),
+      bullet("Roof or ground surface is prepared: marking, drilling, and anchor bolt placement as per layout plan."),
+      bullet("Mounting structure is erected and aligned per the approved design."),
+      bullet("All bolts and clamps are torque-tightened; no loose fittings are acceptable."),
+      bullet("Structure is level-checked and approved by the site supervisor."),
+      bullet("Post-installation photographs are taken and sent to the Operations team for records."),
+      closing("Stage Complete When: Mounting structure is fully installed, level-checked, approved, and photographed."),
+
+      pageBreak(),
+
+      // Stage 7
+      stageHeader(7, "65% Payment Collection", "CRO / Accounts", "4 Days"),
+      para("Trigger: Structure installation is complete and site photos are received by the CRO."),
+      bullet("CRO raises a formal payment request to the customer (call, WhatsApp, and email)."),
+      bullet("Payment due amount (65% of total project value, minus any previously collected advance) is communicated clearly."),
+      bullet("CRO follows up daily until payment is received."),
+      bullet("Accounts team confirms receipt of payment and updates project financial records."),
+      bullet("Payment confirmation is shared with the Dispatch team to initiate panel and inverter dispatch."),
+      bullet("If payment is delayed beyond 4 days: escalate to Operations Head per the escalation protocol."),
+      closing("Stage Complete When: 65% milestone payment is received and confirmed by the Accounts team."),
+
+      // Stage 8
+      stageHeader(8, "Solar Panels & Inverter Dispatch", "Dispatch Team", "3 Days"),
+      para("Trigger: 65% milestone payment is confirmed by the Accounts team."),
+      bullet("Dispatch team picks solar panels and inverter from the warehouse against the approved project BOM."),
+      bullet("Each panel is physically inspected for cracks, delamination, or frame damage; defective units are replaced."),
+      bullet("Inverter model, rating, and warranty documentation are verified."),
+      bullet("All items are securely packed with protective materials and labeled with customer / project reference."),
+      bullet("Vehicle / courier is arranged; dispatch details are shared with the site team and CRO."),
+      bullet("Delivery challan is generated and filed for records."),
+      closing("Stage Complete When: Panels and inverter are delivered at the project site and delivery is confirmed."),
+
+      // Stage 9
+      stageHeader(9, "Panel & Inverter Installation", "Installation Team", "2 Days"),
+      para("Trigger: Panels and inverter are received and verified at the project site."),
+      bullet("Installation team verifies all panel quantities and inverter model upon arrival at site."),
+      bullet("Solar panels are mounted on the structure using mid-clamps and end-clamps as per specifications."),
+      bullet("All panels are connected in series / parallel per the approved system design string configuration."),
+      bullet("Inverter is mounted at the designated location: shaded, well-ventilated, and accessible for maintenance."),
+      bullet("DC cable from the panel array is routed and connected to the inverter input; connections are torque-tightened."),
+      bullet("Post-installation photographs are taken and sent to the Operations team."),
+      closing("Stage Complete When: Panels are mechanically installed and inverter is mounted. Electrical wiring is completed in Stage 11."),
+
+      // Stage 10
+      stageHeader(10, "Final 5% Payment Collection", "CRO / Accounts", "2 Days"),
+      para("Trigger: Panel and inverter installation is confirmed as complete."),
+      bullet("CRO notifies the customer that installation is complete and raises the final 5% payment request."),
+      bullet("Payment due amount is communicated via call and WhatsApp."),
+      bullet("Accounts team confirms receipt and updates the project ledger."),
+      bullet("Payment confirmation is shared with the Documentation and Service teams to trigger the next stages."),
+      bullet("If delayed: escalate to Operations Head as per the escalation protocol."),
+      closing("Stage Complete When: Final 5% payment is received and confirmed by Accounts."),
+
+      // Stage 11
+      stageHeader(11, "Net Meter Application to DISCOM", "Documentation Team", "2 Days"),
+      para("Trigger: Final 5% payment is confirmed by the Accounts team."),
+      bullet("Documentation team prepares the net metering application package: ownership proof, Aadhaar, PAN, electricity bill, installation completion report, and system specifications."),
+      bullet("Application is submitted online or in person to the relevant DISCOM office."),
+      bullet("Application reference number is recorded and shared with the CRO and Operations team."),
+      bullet("CRO informs the customer that the net meter application has been filed and communicates the expected timeline."),
+      bullet("Documentation team follows up with DISCOM every 3 days until approval is received."),
+      closing("Stage Complete When: DISCOM application is submitted and reference number is received."),
+
+      // Stage 12
+      stageHeader(12, "Electrical Wiring & Termination", "Electrical Team", "6 Days"),
+      para("Trigger: Mechanical installation of panels and inverter is complete; net meter application has been submitted."),
+      bullet("Electrical team prepares the wiring layout plan covering both DC side (panel to inverter) and AC side (inverter to distribution board)."),
+      bullet("DC cables are routed from the panels to the inverter using UV-resistant conduit or cable tray."),
+      bullet("DC MCB and surge protection devices (SPD) are installed as per electrical safety norms."),
+      bullet("AC cables are routed from the inverter to the main distribution board (MDB)."),
+      bullet("AC MCB, energy meter connections, and system earthing are completed as per IS standards."),
+      bullet("All connections are insulation-tested and polarity-verified before the system is energized."),
+      bullet("Electrical team signs the safety checklist and submits it to the Operations team."),
+      closing("Stage Complete When: All wiring, earthing, and safety checks are complete. System is ready for commissioning."),
+
+      pageBreak(),
+
+      // Stage 13
+      stageHeader(13, "Net Meter Installation by DISCOM", "Company (Coordination) + DISCOM", "7 Days (up to 25 days)"),
+      para("Trigger: DISCOM processes the net meter application submitted in Stage 11."),
+      bullet("Documentation team proactively follows up with DISCOM after application submission."),
+      bullet("All DISCOM queries or requests for additional documents are addressed within 24 hours."),
+      bullet("Company representative coordinates with the DISCOM technician for scheduling the site visit."),
+      bullet("DISCOM technician installs the bidirectional net meter at the customer premises."),
+      bullet("Company site team provides assistance during the DISCOM site visit."),
+      bullet("New net meter number and installation details are recorded and shared with the CRO and Service team."),
+      closing("Note: DISCOM processing is outside direct company control. Standard TAT is 7 days. In cases of backlog or pending documents, it may extend up to 25 days. CRO must proactively keep the customer informed of any delays."),
+
+      // Stage 14
+      stageHeader(14, "Plant Commissioning & Monitoring App Access", "Service Team", "2 Days"),
+      para("Trigger: Net meter is installed and confirmed as functional by DISCOM."),
+      bullet("Service team visits the site or provides guided remote support to commission the solar plant."),
+      bullet("Inverter is switched ON and solar energy generation is verified on the inverter display."),
+      bullet("Net meter is confirmed to be functioning correctly in bidirectional (import/export) mode."),
+      bullet("Solar monitoring application is installed and configured on the customer's mobile phone (iOS / Android)."),
+      bullet("Customer is given a walkthrough of the app: live generation data, daily and monthly yield, system alerts."),
+      bullet("Any inverter alarms or error codes are diagnosed and resolved before the handover."),
+      bullet("Service team signs the commissioning report and submits it to the Operations team."),
+      closing("Stage Complete When: Plant is live and generating power, and customer has confirmed active app access."),
+
+      // Stage 15
+      stageHeader(15, "Subsidy Application Submission", "Documentation Team", "3 Days"),
+      para("Trigger: Plant is commissioned and actively generating solar power."),
+      bullet("Documentation team logs in to the PM Surya Ghar portal or the applicable state government subsidy portal."),
+      bullet("Subsidy application form is completed with system details, net meter number, and customer bank account information."),
+      bullet("Supporting documents are uploaded: installation proof, DISCOM net meter details, site photographs, and bank passbook."),
+      bullet("Application is submitted and the reference number is recorded and shared with the CRO and customer."),
+      bullet("Customer is briefed on the expected subsidy timeline and disbursement process."),
+      bullet("Documentation team monitors the portal and follows up as required until the subsidy is approved."),
+      closing("Stage Complete When: Subsidy application is submitted and reference number is shared with the customer."),
+
+      // Stage 16
+      stageHeader(16, "Invoice & Warranty Handover", "CRO / Accounts", "2 Days"),
+      para("Trigger: Plant is commissioned, subsidy application is filed, and all payments are received."),
+      bullet("Accounts team generates the GST-compliant final tax invoice with complete system specifications and HSN codes."),
+      bullet("Warranty cards are assembled: solar panels (25 years), inverter (5 years), and mounting structure (10 years)."),
+      bullet("Installation Completion Report is prepared and signed by the site supervisor."),
+      bullet("Monitoring app login credentials and a user guide are printed or digitally shared."),
+      bullet("Subsidy application reference number and portal link are included in the handover documentation."),
+      bullet("CRO presents the complete handover kit to the customer and obtains a signed Handover Certificate."),
+      bullet("The complete project file is archived in the records management system and the project is marked as closed."),
+      closing("Stage Complete When: Customer signs the Handover Certificate. Project is officially closed."),
+
+      spacer(),
+
+      // SECTION 5
+      h1("5. Special Conditions & Risk Factors"),
+      para("The following conditions may extend the standard 44-day timeline. All teams must be aware of these risks and must escalate proactively rather than waiting for issues to compound."),
+      spacer(80),
+      condTable,
+      spacer(),
+
+      // SECTION 6
+      h1("6. Department-wise Responsibility Matrix"),
+      spacer(80),
+      deptTable,
+      spacer(),
+
+      pageBreak(),
+
+      // SECTION 7
+      h1("7. Escalation Protocol"),
+      para("If any stage exceeds its prescribed TAT, the following escalation framework must be activated immediately. No delay should go unreported."),
+      spacer(80),
+      escalTable,
+      spacer(80),
+      h3("Mandatory Escalation Rules:"),
+      bullet("The responsible department must never allow a delay to go unreported to the CRO."),
+      bullet("All delay reasons must be documented in writing via WhatsApp group, email, or the CRM system."),
+      bullet("A revised ETA must be communicated to the customer within 24 hours of identifying a delay."),
+      bullet("Management escalation is non-negotiable for any delay exceeding 5 days on a critical stage."),
+      spacer(),
+
+      // SECTION 8
+      h1("8. Final Deliverables to Customer"),
+      para("Upon project completion, the following documents and items must be physically or digitally delivered to the customer before the project can be marked as closed in the system."),
+      spacer(80),
+      finalTable,
+      spacer(),
+
+      // SECTION 9
+      h1("9. Approval & Implementation"),
+      para("This SOP is effective immediately upon issuance and is mandatory for all departments: Sales, CRO, Operations, Engineering, Finance, Production, Dispatch, Installation, Electrical, Documentation, and Accounts."),
+      spacer(80),
+      approvalTable,
+      spacer(200),
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 80, after: 0 },
+        border: { top: { style: BorderStyle.SINGLE, size: 4, color: "CCCCCC", space: 4 } },
+        children: [new TextRun({ text: "DIVY POWER PRIVATE LIMITED  |  CONFIDENTIAL \u2014 FOR INTERNAL USE ONLY", size: 16, font: "Arial", color: MID_GRAY, italic: true })]
+      }),
+    ]
+  }]
+});
+
+Packer.toBuffer(doc).then(buffer => {
+  fs.writeFileSync("/mnt/user-data/outputs/Divy_Power_Service_Workflow_TAT_SOP.docx", buffer);
+  console.log("Done.");
+}).catch(err => { console.error(err); process.exit(1); });
